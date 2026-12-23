@@ -1,32 +1,53 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دلّني</title>
-<style>body{margin:0;background:#FBF7EF;color:#1d2b30;font:16px/1.7 system-ui}main{max-width:460px;margin:auto;padding:16px}h1{color:#0F4C5C}
-input,textarea,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:5px 0;border-radius:12px;border:1px solid #cdd5d8}
-button{background:#0F4C5C;color:#fff;border:0}.card{background:#fff;border-radius:16px;padding:12px;margin:10px 0}input[type=checkbox]{width:auto}</style></head>
-<body><main><h1>دلّني</h1><p id="msg"></p>
+<style>
+body{margin:0;background:#FBF7EF;color:#1d2b30;font:16px/1.7 system-ui}main{max-width:460px;margin:auto;padding:16px}
+header{display:flex;gap:12px;align-items:center}header svg{width:52px;height:52px}h1{margin:0;color:#0F4C5C}h3{margin:6px 0}
+input,textarea,select,button{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:5px 0;border-radius:12px;border:1px solid #cdd5d8;background:#fff;color:inherit}
+button,button.on{background:#0F4C5C;color:#fff;border:0}button:disabled{opacity:.5}
+.row{display:flex;gap:6px}.tabs button{background:#e8eef0;color:#0F4C5C;border-radius:999px;font-size:14px;padding:6px}.tabs button.on{background:#0F4C5C;color:#fff}
+.sm{width:auto;background:#e8eef0;color:#0F4C5C;font-size:14px;padding:4px 12px}
+.card{background:#fff;border-radius:16px;padding:12px;margin:10px 0;box-shadow:0 1px 6px #0001;overflow-wrap:anywhere;white-space:pre-wrap}
+.tag{background:#F2A541;border-radius:8px;padding:1px 8px;font-size:13px}a{color:#0F4C5C}input[type=checkbox]{width:auto}[hidden]{display:none!important}
+</style></head>
+<body><main>
+<header><svg viewBox="0 0 120 120" aria-label="شعار دلّني"><rect width="120" height="120" rx="28" fill="#0F4C5C"/><path d="M60 22c-22 0-38 15-38 34 0 11 5 20 14 26l-3 17 18-10c3 .6 6 1 9 1 22 0 38-15 38-34S82 22 60 22z" fill="#FBF7EF"/><path d="M48 47c1-8 6-12 13-12 7 0 12 4 12 11 0 9-11 9-11 18" fill="none" stroke="#0F4C5C" stroke-width="8" stroke-linecap="round"/><circle cx="62" cy="76" r="5.5" fill="#F2A541"/></svg><div><h1>دلّني</h1><small>اسأل، وأهل الاختصاص يدلّوك</small></div></header>
+<p id="msg" role="status"></p>
 <form id="auth">
 <input id="username" placeholder="اسم المستخدم (للتسجيل الجديد)" autocomplete="username">
 <input id="email" type="email" placeholder="الإيميل" required>
 <input id="password" type="password" placeholder="كلمة السر (8 أحرف على الأقل)" minlength="8" required>
 <button value="in">دخول</button><button value="up">حساب جديد</button>
+<p><small>بإنشاء حساب إنت موافق على <a href="privacy.html">سياسة الخصوصية وشروط الاستخدام</a>.</small></p>
 </form>
 <div id="app" hidden>
-<button id="out">تسجيل خروج</button>
-<form id="ask" class="card"><select id="field"><option>التعليم</option><option>الاقتصاد</option><option>الهندسة</option></select>
-<input id="title" placeholder="سؤالك" required minlength="3" maxlength="200"><textarea id="body" placeholder="التفاصيل" maxlength="3000"></textarea>
-<label><input type="checkbox" id="anon" checked> بدون اسم</label><button>انشر</button></form>
-<div id="list"></div></div>
+  <div id="home">
+    <div class="row tabs" id="tabs"></div>
+    <form id="ask" class="card"><select id="field"><option>التعليم</option><option>الاقتصاد</option><option>الهندسة</option></select>
+    <input id="title" placeholder="سؤالك" required minlength="3" maxlength="200"><textarea id="body" placeholder="التفاصيل" maxlength="3000"></textarea>
+    <label><input type="checkbox" id="anon" checked> بدون اسم</label><button>انشر</button></form>
+    <div id="list"></div>
+  </div>
+  <div id="one" hidden></div>
+  <p><button class="sm" id="out">تسجيل خروج</button> <button class="sm" id="delacc">حذف حسابي</button> <a href="privacy.html">الخصوصية</a></p>
+</div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// حط بيانات مشروعك هون (مفتاح anon / publishable فقط، مش السري)
 const URL_='https://dgltqecephukaxbvicbj.supabase.co', KEY='sb_publishable_zHDbZ9ZF69rej-wmAxSR1g_gpj3dia3';
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const say=t=>$('msg').textContent=t;
-const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const el=(tag,text,parent,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e};
+let filter='الكل', signed=false;
+// يمنع الإرسال مرتين
+async function once(btn,fn){if(btn.disabled)return;btn.disabled=true;try{await fn()}finally{btn.disabled=false}}
+// زر يحتاج ضغطتين للتأكيد
+function confirmBtn(btn,fn){const t=btn.textContent;btn.onclick=()=>{
+  if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='متأكد؟ اضغط كمان مرة';setTimeout(()=>{delete btn.dataset.sure;btn.textContent=t},4000);return}
+  once(btn,fn)}}
 
-$('auth').onsubmit=async e=>{e.preventDefault();
-  const email=$('email').value, password=$('password').value;
+$('auth').onsubmit=e=>{e.preventDefault();once(e.submitter,async()=>{
+  const email=$('email').value.trim(), password=$('password').value;
   if(e.submitter.value==='up'){
     const username=$('username').value.trim();
     if(username.length<3||username.length>20) return say('اسم المستخدم من 3 إلى 20 حرف');
@@ -36,29 +57,63 @@ $('auth').onsubmit=async e=>{e.preventDefault();
     const {error}=await db.auth.signInWithPassword({email,password});
     say(error?'ما زبط الدخول: '+error.message:'');
   }
-};
+})};
 $('out').onclick=()=>db.auth.signOut();
-$('ask').onsubmit=async e=>{e.preventDefault();
-  const {error}=await db.from('questions').insert({field:$('field').value,title:$('title').value,body:$('body').value,anon:$('anon').checked});
+confirmBtn($('delacc'),async()=>{const {error}=await db.rpc('delete_account');if(error)return say(error.message);await db.auth.signOut();say('انحذف حسابك.')});
+$('ask').onsubmit=e=>{e.preventDefault();once(e.submitter,async()=>{
+  const {error}=await db.from('questions').insert({field:$('field').value,title:$('title').value.trim(),body:$('body').value.trim(),anon:$('anon').checked});
   if(error) return say(error.message);
-  $('ask').reset(); load();
-};
-async function load(){
-  const q=await db.from('questions').select('id,field,title,body,author_name').order('id',{ascending:false});
-  const a=await db.from('answers').select('question_id,body,author_name').order('id');
-  if(q.error||a.error) return say((q.error||a.error).message);
-  $('list').replaceChildren();
-  for(const x of q.data){
-    const c=el('div','',$('list'));c.className='card';
-    el('small',x.field+' · '+x.author_name,c);el('h3',x.title,c);el('p',x.body,c);
-    for(const r of a.data.filter(r=>r.question_id===x.id)) el('p',r.author_name+': '+r.body,c);
-    const i=el('input','',c);i.placeholder='جوابك';
-    el('button','أرسل الجواب',c).onclick=async()=>{
-      if(!i.value.trim())return;
-      const {error}=await db.from('answers').insert({question_id:x.id,body:i.value.trim()});
-      error?say(error.message):load();
-    };
+  $('ask').reset();say('انتشر سؤالك.');await render();
+})};
+for(const f of ['الكل','التعليم','الاقتصاد','الهندسة']) el('button',f,$('tabs')).onclick=()=>{filter=f;render()};
+
+function actions(card,kind,id,mine){
+  if(mine.has(kind+id)){
+    confirmBtn(el('button','حذف',card,'sm'),async()=>{
+      const {error}=await db.from(kind==='q'?'questions':'answers').delete().eq('id',id);
+      if(error)return say(error.message);
+      if(kind==='q') location.hash=''; await render();
+    });
+  }else{
+    const b=el('button','تبليغ',card,'sm');
+    b.onclick=()=>once(b,async()=>{
+      const {error}=await db.from('reports').insert(kind==='q'?{question_id:id}:{answer_id:id});
+      say(error&&error.code!=='23505'?error.message:'وصل التبليغ، شكراً.');
+    });
   }
 }
-db.auth.onAuthStateChange((_,s)=>{$('auth').hidden=!!s;$('app').hidden=!s;if(s)setTimeout(load)});
+let run=0;
+async function render(){
+  if(!signed)return;
+  const me=++run, id=Number(location.hash.slice(2));
+  for(const b of $('tabs').children) b.className=b.textContent===filter?'on':'';
+  let q=db.from('questions').select('id,field,title,body,author_name').order('id',{ascending:false});
+  if(id) q=q.eq('id',id); else if(filter!=='الكل') q=q.eq('field',filter);
+  let a=db.from('answers').select('id,question_id,body,author_name').order('id');
+  if(id) a=a.eq('question_id',id);
+  const [Q,A,M]=await Promise.all([q,a,db.rpc('my_items')]);
+  if(me!==run)return;
+  const err=Q.error||A.error||M.error; if(err) return say(err.message);
+  const mine=new Set(M.data.map(x=>x.kind+x.id));
+  $('home').hidden=!!id; $('one').hidden=!id;
+  const box=$(id?'one':'list'); box.replaceChildren();
+  if(id){el('button','→ رجوع',box,'sm').onclick=()=>location.hash=''}
+  if(!Q.data.length) el('p','ما في أسئلة هون.',box);
+  for(const x of Q.data){
+    const c=el('div','',box,'card'), n=A.data.filter(r=>r.question_id===x.id);
+    el('span',x.field,c,'tag'); el('small',' '+x.author_name,c); el('h3',x.title,c);
+    if(!id){const l=el('a','عرض السؤال · الأجوبة: '+n.length,c);l.href='#q'+x.id;continue}
+    el('div',x.body||'',c); actions(c,'q',x.id,mine);
+    for(const r of n){const d=el('div','',box,'card');el('b',r.author_name,d);el('div',r.body,d);actions(d,'a',r.id,mine)}
+    const i=el('textarea','',box);i.placeholder='جوابك';i.maxLength=3000;
+    const send=el('button','أرسل الجواب',box);
+    send.onclick=()=>once(send,async()=>{
+      if(!i.value.trim())return;
+      const {error}=await db.from('answers').insert({question_id:x.id,body:i.value.trim()});
+      if(error)return say(error.message); await render();
+    });
+  }
+}
+addEventListener('hashchange',()=>{say('');render()});
+db.auth.onAuthStateChange((_,s)=>{signed=!!s;$('auth').hidden=signed;$('app').hidden=!signed;if(s)setTimeout(render)});
 </script></body></html>
